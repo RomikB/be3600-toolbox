@@ -18,10 +18,15 @@ public class FlashService : IFlashService
     public async Task<IReadOnlyList<MtdPartition>> GetPartitionsAsync(CancellationToken ct = default)
     {
         _logger.LogInformation("Reading /proc/mtd partitions...");
-        var output = await _sshManager.ExecuteCommandAsync("cat /proc/mtd", ct);
+        var result = await _sshManager.ExecuteCommandAsync("cat /proc/mtd", ct);
+        if (!result.IsSuccess)
+        {
+            throw new InvalidOperationException($"Failed to read /proc/mtd (exit code {result.ExitCode}): {result.Error}");
+        }
+
         var partitions = new List<MtdPartition>();
 
-        using var reader = new StringReader(output);
+        using var reader = new StringReader(result.Output);
         string? line;
         while ((line = await reader.ReadLineAsync(ct)) != null)
         {
@@ -64,7 +69,11 @@ public class FlashService : IFlashService
             progress?.Report(new StepProgress($"Dumping {p.Name} ({p.Device})", pct));
 
             var remoteDump = $"/tmp/{p.Name}.bin";
-            await _sshManager.ExecuteCommandAsync($"nanddump -f {remoteDump} /dev/{p.Device} || dd if=/dev/{p.Device} of={remoteDump}", ct);
+            var dumpResult = await _sshManager.ExecuteCommandAsync($"nanddump -f {remoteDump} /dev/{p.Device} || dd if=/dev/{p.Device} of={remoteDump}", ct);
+            if (!dumpResult.IsSuccess)
+            {
+                throw new InvalidOperationException($"Failed to dump partition {p.Name} ({p.Device}) (exit code {dumpResult.ExitCode}): {dumpResult.Error}");
+            }
 
             var localPath = Path.Combine(localDirectory, $"{p.Name}.bin");
             using var fileStream = File.Create(localPath);

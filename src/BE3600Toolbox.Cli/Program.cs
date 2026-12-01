@@ -242,9 +242,16 @@ while (true)
                     continue;
                 }
 
-                await router.InstallLanguagesAsync(ip, progress);
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine("[+] EN/RU languages installed successfully.");
+                if (await router.InstallLanguagesAsync(ip, progress))
+                {
+                    Console.ForegroundColor = ConsoleColor.Green;
+                    Console.WriteLine("[+] EN/RU languages installed successfully.");
+                }
+                else
+                {
+                    Console.ForegroundColor = ConsoleColor.Red;
+                    Console.WriteLine("[-] Failed to install EN/RU languages.");
+                }
                 Console.ResetColor();
                 break;
 
@@ -254,9 +261,16 @@ while (true)
                     continue;
                 }
 
-                await router.InstallPermanentSshAsync(ip, progress);
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine("[+] Permanent SSH installed successfully.");
+                if (await router.InstallPermanentSshAsync(ip, progress))
+                {
+                    Console.ForegroundColor = ConsoleColor.Green;
+                    Console.WriteLine("[+] Permanent SSH installed successfully.");
+                }
+                else
+                {
+                    Console.ForegroundColor = ConsoleColor.Red;
+                    Console.WriteLine("[-] Failed to install permanent SSH.");
+                }
                 Console.ResetColor();
                 break;
 
@@ -271,9 +285,16 @@ while (true)
                     continue;
                 }
 
-                await router.UninstallLanguagesAsync(ip, progress);
-                Console.ForegroundColor = ConsoleColor.Green;
-                Console.WriteLine("[+] EN/RU languages uninstalled successfully.");
+                if (await router.UninstallLanguagesAsync(ip, progress))
+                {
+                    Console.ForegroundColor = ConsoleColor.Green;
+                    Console.WriteLine("[+] EN/RU languages uninstalled successfully.");
+                }
+                else
+                {
+                    Console.ForegroundColor = ConsoleColor.Red;
+                    Console.WriteLine("[-] Failed to uninstall EN/RU languages.");
+                }
                 Console.ResetColor();
                 break;
         }

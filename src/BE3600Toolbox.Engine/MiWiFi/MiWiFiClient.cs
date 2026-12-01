@@ -249,11 +249,18 @@ public class MiWiFiClient : IRouterService
             }
 
             progress?.Report(new StepProgress("Applying localization patch...", 85));
-            var output = await _sshManager.ExecuteCommandAsync(
-                "chmod +x /tmp/lang_install.sh /tmp/lang_patch.sh && /bin/sh /tmp/lang_install.sh && rm -f /tmp/lang_install.sh",
+            var succeeded = await ExecuteRemoteScriptAsync(
+                "/tmp/lang_install.sh",
+                ["/tmp/lang_install.sh", "/tmp/lang_patch.sh"],
+                "EN/RU language installation",
                 ct).ConfigureAwait(false);
 
-            _logger.LogInformation("Language install script output: {Output}", output);
+            if (!succeeded)
+            {
+                progress?.Report(new StepProgress("EN/RU language installation failed", 0));
+                return false;
+            }
+
             progress?.Report(new StepProgress("EN/RU language installation completed", 100));
             return true;
         }
@@ -277,11 +284,18 @@ public class MiWiFiClient : IRouterService
             }
 
             progress?.Report(new StepProgress("Executing language uninstallation on router...", 60));
-            var output = await _sshManager.ExecuteCommandAsync(
-                "chmod +x /tmp/lang_uninstall.sh && /bin/sh /tmp/lang_uninstall.sh && rm -f /tmp/lang_uninstall.sh",
+            var succeeded = await ExecuteRemoteScriptAsync(
+                "/tmp/lang_uninstall.sh",
+                ["/tmp/lang_uninstall.sh"],
+                "EN/RU language uninstallation",
                 ct).ConfigureAwait(false);
 
-            _logger.LogInformation("Language uninstall script output: {Output}", output);
+            if (!succeeded)
+            {
+                progress?.Report(new StepProgress("EN/RU language uninstallation failed", 0));
+                return false;
+            }
+
             progress?.Report(new StepProgress("EN/RU language uninstallation completed", 100));
             return true;
         }
@@ -311,11 +325,18 @@ public class MiWiFiClient : IRouterService
             }
 
             progress?.Report(new StepProgress("Applying permanent SSH patch...", 75));
-            var output = await _sshManager.ExecuteCommandAsync(
-                "chmod +x /tmp/ssh_install.sh /tmp/ssh_patch.sh && /bin/sh /tmp/ssh_install.sh && rm -f /tmp/ssh_install.sh",
+            var succeeded = await ExecuteRemoteScriptAsync(
+                "/tmp/ssh_install.sh",
+                ["/tmp/ssh_install.sh", "/tmp/ssh_patch.sh"],
+                "Permanent SSH installation",
                 ct).ConfigureAwait(false);
 
-            _logger.LogInformation("Permanent SSH install script output: {Output}", output);
+            if (!succeeded)
+            {
+                progress?.Report(new StepProgress("Permanent SSH installation failed", 0));
+                return false;
+            }
+
             progress?.Report(new StepProgress("Permanent SSH installed successfully", 100));
             return true;
         }
@@ -339,11 +360,18 @@ public class MiWiFiClient : IRouterService
             }
 
             progress?.Report(new StepProgress("Executing permanent SSH uninstallation...", 70));
-            var output = await _sshManager.ExecuteCommandAsync(
-                "chmod +x /tmp/ssh_uninstall.sh && /bin/sh /tmp/ssh_uninstall.sh && rm -f /tmp/ssh_uninstall.sh",
+            var succeeded = await ExecuteRemoteScriptAsync(
+                "/tmp/ssh_uninstall.sh",
+                ["/tmp/ssh_uninstall.sh"],
+                "Permanent SSH uninstallation",
                 ct).ConfigureAwait(false);
 
-            _logger.LogInformation("Permanent SSH uninstall script output: {Output}", output);
+            if (!succeeded)
+            {
+                progress?.Report(new StepProgress("Permanent SSH uninstallation failed", 0));
+                return false;
+            }
+
             progress?.Report(new StepProgress("Permanent SSH uninstalled successfully", 100));
             return true;
         }
@@ -352,5 +380,62 @@ public class MiWiFiClient : IRouterService
         await Task.Delay(300, ct).ConfigureAwait(false);
         progress?.Report(new StepProgress("Permanent SSH uninstallation completed (simulated)", 100));
         return true;
+    }
+
+    private async Task<bool> ExecuteRemoteScriptAsync(
+        string scriptPath,
+        IReadOnlyList<string> chmodPaths,
+        string operationName,
+        CancellationToken ct)
+    {
+        if (_sshManager == null || !_sshManager.IsConnected)
+        {
+            return false;
+        }
+
+        try
+        {
+            var chmodCommand = $"chmod +x {string.Join(" ", chmodPaths)}";
+            var chmodResult = await _sshManager.ExecuteCommandAsync(chmodCommand, ct).ConfigureAwait(false);
+            if (!chmodResult.IsSuccess)
+            {
+                _logger.LogError(
+                    "{OperationName} failed during chmod (exit code {ExitCode}). Output: {Output}. Error: {Error}",
+                    operationName,
+                    chmodResult.ExitCode,
+                    chmodResult.Output,
+                    chmodResult.Error);
+                return false;
+            }
+
+            var runResult = await _sshManager.ExecuteCommandAsync($"/bin/sh {scriptPath}", ct).ConfigureAwait(false);
+            if (!runResult.IsSuccess)
+            {
+                _logger.LogError(
+                    "{OperationName} failed (exit code {ExitCode}). Output: {Output}. Error: {Error}",
+                    operationName,
+                    runResult.ExitCode,
+                    runResult.Output,
+                    runResult.Error);
+                return false;
+            }
+
+            _logger.LogInformation("{OperationName} output: {Output}", operationName, runResult.Output);
+            return true;
+        }
+        finally
+        {
+            if (_sshManager.IsConnected)
+            {
+                try
+                {
+                    await _sshManager.ExecuteCommandAsync($"rm -f {scriptPath}", ct).ConfigureAwait(false);
+                }
+                catch (Exception ex)
+                {
+                    _logger.LogWarning(ex, "Failed to clean up remote script {ScriptPath}", scriptPath);
+                }
+            }
+        }
     }
 }

@@ -11,10 +11,57 @@
   </ItemGroup>
 
   <ItemGroup>
-    <EmbeddedResource Include="Assets\**" Exclude="Assets\**\*.cs">
+    <EmbeddedResource Include="Assets\**" Exclude="Assets\**\*.cs;Assets\**\*.sh">
       <WithCulture>false</WithCulture>
       <Type>Non-Resx</Type>
     </EmbeddedResource>
+    <None Include="Assets\**\*.sh" />
   </ItemGroup>
+
+  <UsingTask TaskName="NormalizeShellScriptsTask" TaskFactory="RoslynCodeTaskFactory" AssemblyFile="$(MSBuildToolsPath)\Microsoft.Build.Tasks.Core.dll">
+    <ParameterGroup>
+      <SourceFiles ParameterType="Microsoft.Build.Framework.ITaskItem[]" Required="true" />
+      <OutputDirectory ParameterType="System.String" Required="true" />
+    </ParameterGroup>
+    <Task>
+      <Code Type="Fragment" Language="cs">
+        <![CDATA[
+          System.IO.Directory.CreateDirectory(OutputDirectory);
+          var utf8NoBom = new System.Text.UTF8Encoding(false);
+          foreach (var item in SourceFiles)
+          {
+              var src = item.GetMetadata("FullPath");
+              var dest = System.IO.Path.Combine(OutputDirectory, System.IO.Path.GetFileName(src));
+              var content = System.IO.File.ReadAllText(src, System.Text.Encoding.UTF8)
+                  .Replace("\r\n", "\n")
+                  .Replace("\r", "\n");
+              var bytes = utf8NoBom.GetBytes(content);
+              if (!System.IO.File.Exists(dest) || !System.Linq.Enumerable.SequenceEqual(System.IO.File.ReadAllBytes(dest), bytes))
+              {
+                  System.IO.File.WriteAllBytes(dest, bytes);
+              }
+          }
+        ]]>
+      </Code>
+    </Task>
+  </UsingTask>
+
+  <Target Name="NormalizeShellScripts" BeforeTargets="AssignTargetPaths">
+    <PropertyGroup>
+      <_NormalizedAssetsDir>$(IntermediateOutputPath)NormalizedAssets</_NormalizedAssetsDir>
+    </PropertyGroup>
+    <ItemGroup>
+      <_ShellScriptAssets Include="Assets\*.sh" />
+    </ItemGroup>
+    <NormalizeShellScriptsTask SourceFiles="@(_ShellScriptAssets)" OutputDirectory="$(_NormalizedAssetsDir)" Condition="'@(_ShellScriptAssets)' != ''" />
+    <ItemGroup Condition="'@(_ShellScriptAssets)' != ''">
+      <EmbeddedResource Include="@(_ShellScriptAssets->'$(_NormalizedAssetsDir)\%(Filename)%(Extension)')">
+        <LogicalName>BE3600Toolbox.Engine.Assets.%(Filename)%(Extension)</LogicalName>
+        <WithCulture>false</WithCulture>
+        <Type>Non-Resx</Type>
+      </EmbeddedResource>
+      <FileWrites Include="@(_ShellScriptAssets->'$(_NormalizedAssetsDir)\%(Filename)%(Extension)')" />
+    </ItemGroup>
+  </Target>
 
 </Project>

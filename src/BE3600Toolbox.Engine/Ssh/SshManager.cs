@@ -1,4 +1,5 @@
 using System.Net.Sockets;
+using BE3600Toolbox.Core.Models;
 using BE3600Toolbox.Core.Services;
 using Microsoft.Extensions.Logging;
 using Renci.SshNet;
@@ -87,7 +88,7 @@ public class SshManager : ISshManager
         }
     }
 
-    public Task<string> ExecuteCommandAsync(string command, CancellationToken ct = default)
+    public Task<SshCommandResult> ExecuteCommandAsync(string command, CancellationToken ct = default)
     {
         if (_sshClient == null || !_sshClient.IsConnected)
         {
@@ -96,14 +97,16 @@ public class SshManager : ISshManager
 
         _logger.LogDebug("Executing remote command: {Command}", command);
         using var cmd = _sshClient.CreateCommand(command);
-        var result = cmd.Execute();
+        var output = cmd.Execute();
+        var exitCode = cmd.ExitStatus ?? -1;
+        var error = cmd.Error ?? string.Empty;
 
-        if (cmd.ExitStatus != 0)
+        if (exitCode != 0)
         {
-            _logger.LogWarning("Command '{Command}' exited with code {ExitCode}. Error: {Error}", command, cmd.ExitStatus, cmd.Error);
+            _logger.LogWarning("Command '{Command}' exited with code {ExitCode}. Error: {Error}", command, exitCode, error);
         }
 
-        return Task.FromResult(result);
+        return Task.FromResult(new SshCommandResult(exitCode, output, error));
     }
 
     public Task UploadFileAsync(Stream source, string remotePath, IProgress<double>? progress = null, CancellationToken ct = default)
